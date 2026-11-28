@@ -502,12 +502,28 @@ const S = {
 };
 
 /* ---------- links ---------- */
+const UUID = n => '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb'; // full form: some Bluetooth bridges reject 16-bit aliases
+const IOS = /iPhone|iPad|iPod|Bluefy/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 class BleLink {
   constructor(onData, onDrop) { this.onData = onData; this.onDrop = onDrop; this.q = Promise.resolve(); this.closing = false; }
   async pick(all) {
-    const opt = all ? { acceptAllDevices: true, optionalServices: [Proto.SVC] }
-      : { filters: [{ services: [Proto.SVC] }, ...['A1-', 'AK1-', 'AK2-', 'AK3-', 'WT-'].map(namePrefix => ({ namePrefix }))], optionalServices: [Proto.SVC] };
-    this.dev = await navigator.bluetooth.requestDevice(opt);
+    const svc = UUID(Proto.SVC);
+    const filtered = { filters: [{ services: [svc] }, ...['A1-', 'AK1-', 'AK2-', 'AK3-', 'WT-'].map(namePrefix => ({ namePrefix }))], optionalServices: [svc] };
+    const open = { acceptAllDevices: true, optionalServices: [svc] };
+    // iOS browsers with a Bluetooth bridge (Bluefy) often fail or show nothing with filters, so there we list every device.
+    const plans = all || IOS ? [open, { acceptAllDevices: true }] : [filtered, open];
+    let err = null; this.dev = null;
+    for (const opt of plans) {
+      const t0 = Date.now();
+      try { log('BLE', 'requestDevice ' + JSON.stringify(opt)); this.dev = await navigator.bluetooth.requestDevice(opt); err = null; break; }
+      catch (e) {
+        err = e; const n = (e && e.name) || '', m = (e && e.message) || String(e);
+        log('ERR', 'requestDevice | ' + n + ': ' + m);
+        // a named answer, or one that took a human's time, is final; an instant unnamed failure means the options were not understood
+        if (n === 'NotFoundError' || n === 'SecurityError' || n === 'NotAllowedError' || /cancel/i.test(m) || Date.now() - t0 > 2500) break;
+      }
+    }
+    if (err) throw err;
     this.dev.addEventListener('gattserverdisconnected', () => { if (!this.closing) this.onDrop(); });
   }
   async open(stage = () => {}) {
@@ -516,9 +532,9 @@ class BleLink {
       try { stage('gatt'); srv = await this.dev.gatt.connect(); } catch (e) { err = e; await sleep(700); }
     }
     if (!srv) throw err;
-    stage('service'); const svc = await srv.getPrimaryService(Proto.SVC);
-    stage('char'); this.wr = await svc.getCharacteristic(Proto.WR);
-    const nt = await svc.getCharacteristic(Proto.NT);
+    stage('service'); const svc = await srv.getPrimaryService(UUID(Proto.SVC));
+    stage('char'); this.wr = await svc.getCharacteristic(UUID(Proto.WR));
+    const nt = await svc.getCharacteristic(UUID(Proto.NT));
     stage('notify'); await nt.startNotifications();
     nt.addEventListener('characteristicvaluechanged', e => { const v = e.target.value; this.onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
   }
@@ -600,7 +616,7 @@ function begin(link, demo) {
 function end() { clearInterval(S.poll); if (S.link) S.link.close(); if (!S.demo) LS.set('fridge-hist-v1', S.hist); S.link = null; S.st = null; S.demo = false; setConn('idle'); }
 const framed = (() => { try { return window.top !== window.self; } catch (e) { return true; } })();
 const STAGE_HELP = {
-  pick: 'החיפוש אחר המקרר נכשל.',
+  pick: 'הדפדפן לא הצליח לפתוח את רשימת המכשירים. ודא שה-Bluetooth באייפון דולק ושלדפדפן יש הרשאת Bluetooth בהגדרות האייפון.',
   gatt: 'המקרר נמצא אבל לא אישר חיבור. ודא שאף טלפון אחר לא מחובר אליו, כבה והדלק את ה-Bluetooth באייפון ונסה שוב.',
   service: 'המכשיר שנבחר לא מזדהה כמקרר נתמך. ודא שבחרת את המקרר ולא מכשיר אחר.',
   char: 'המקרר התחבר אבל חסר בו ערוץ השליטה הצפוי.',
@@ -612,7 +628,6 @@ async function connect(all) {
   let stage = 'pick'; S.lastErr = '';
   try {
     const link = new BleLink(onData, onDrop);
-    log('BLE', 'requestDevice ' + (all ? 'all devices' : 'filtered'));
     await link.pick(all); log('BLE', 'picked "' + (link.dev.name || '') + '"');
     setConn('connecting'); await link.open(s => { stage = s; log('BLE', s); });
     clearAlert('link'); begin(link, false);
@@ -620,7 +635,7 @@ async function connect(all) {
     const name = (e && e.name) || '', msg = (e && e.message) || String(e);
     log('ERR', stage + ' | ' + name + ': ' + msg);
     if (stage === 'pick' && (name === 'SecurityError' || name === 'NotAllowedError') && framed) { setConn('idle'); noBt(); return; }
-    if (stage === 'pick' && (name === 'NotFoundError' || /cancel/i.test(msg))) S.lastErr = all ? '' : 'לא נבחר מקרר. אם הרשימה הייתה ריקה, לחץ "חפש בכל המכשירים" ובחר את המקרר לפי השם.';
+    if (stage === 'pick' && (name === 'NotFoundError' || /cancel/i.test(msg))) S.lastErr = all || IOS ? '' : 'לא נבחר מקרר. אם הרשימה הייתה ריקה, לחץ "חפש בכל המכשירים" ובחר את המקרר לפי השם.';
     else if (stage === 'pick' && (name === 'SecurityError' || name === 'NotAllowedError')) S.lastErr = 'לדפדפן אין הרשאת Bluetooth. פתח את הגדרות האייפון, בחר את הדפדפן הזה והפעל Bluetooth.';
     else S.lastErr = STAGE_HELP[stage] + ' פרטים טכניים: ' + (name || 'שגיאה') + ', ' + msg;
     setConn('idle');
@@ -776,8 +791,8 @@ function render() {
     const wait = S.conn !== 'idle';
     $('connText').textContent = { idle: 'המקרר לא מחובר', connecting: 'מתחבר…', on: 'מחובר, ממתין לנתונים', lost: 'החיבור נפל' }[S.conn];
     $('gateT').textContent = !wait ? 'חבר את המקרר' : S.noAnswer ? 'המקרר מחובר אבל לא עונה' : 'מתחבר למקרר…';
-    $('gateS').textContent = !wait ? 'סגור קודם את האפליקציה המקורית של המקרר. הוא מקבל חיבור אחד בלבד.' : S.noAnswer ? 'פתח את "אבחון חיבור" למטה, העתק את היומן ושלח אותו לבדיקה.' : 'זה לוקח כמה שניות.';
-    $('btnGate').hidden = wait; $('btnTry').hidden = wait; $('btnGateAll').hidden = wait;
+    $('gateS').textContent = !wait ? (IOS ? 'תיפתח רשימה של כל מכשירי ה-Bluetooth בסביבה. בחר בה את המקרר.' : 'סגור קודם את האפליקציה המקורית של המקרר. הוא מקבל חיבור אחד בלבד.') : S.noAnswer ? 'פתח את "אבחון חיבור" למטה, העתק את היומן ושלח אותו לבדיקה.' : 'זה לוקח כמה שניות.';
+    $('btnGate').hidden = wait; $('btnTry').hidden = wait; $('btnGateAll').hidden = wait || IOS;
     const ge = $('gateErr'); ge.textContent = wait ? '' : (S.lastErr || ''); ge.hidden = !ge.textContent;
     $('subDiag').textContent = 'יומן תעבורה וחיפוש מכשירים'; app.dataset.cool = '0'; delete app.dataset.pwr; drawCharts(); return;
   }
@@ -901,7 +916,7 @@ try { localStorage.removeItem('fridge-carphoto-v1'); } catch (err) {} // feature
 addEventListener('pagehide', () => { if (!S.demo && S.link) LS.set('fridge-hist-v1', S.hist); });
 addEventListener('resize', drawCharts);
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', drawCharts);
-$('ver').textContent = 'גרסה 1.1';
+$('ver').textContent = 'גרסה 1.2';
 fillCfg(); render();
 if (!navigator.bluetooth) noBt();
 })();
