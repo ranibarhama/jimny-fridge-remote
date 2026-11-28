@@ -524,8 +524,9 @@ class BleLink {
       }
     }
     if (err) throw err;
-    this.dev.addEventListener('gattserverdisconnected', () => { if (!this.closing) this.onDrop(); });
+    this.adopt(this.dev);
   }
+  adopt(dev) { this.dev = dev; dev.addEventListener('gattserverdisconnected', () => { if (!this.closing) this.onDrop(); }); }
   async open(stage = () => {}) {
     let srv = null, err = null;
     for (let i = 0; i < 3 && !srv; i++) { // iOS often refuses the first attempt
@@ -536,7 +537,7 @@ class BleLink {
     stage('char'); this.wr = await svc.getCharacteristic(UUID(Proto.WR));
     const nt = await svc.getCharacteristic(UUID(Proto.NT));
     stage('notify'); await nt.startNotifications();
-    nt.addEventListener('characteristicvaluechanged', e => { const v = e.target.value; this.onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
+    nt.addEventListener('characteristicvaluechanged', e => { if (this.closing) return; const v = e.target.value; this.onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
   }
   write(b) {
     const c = this.wr, p = c.properties || {};
@@ -622,15 +623,38 @@ const STAGE_HELP = {
   char: 'המקרר התחבר אבל חסר בו ערוץ השליטה הצפוי.',
   notify: 'המקרר התחבר אבל לא הסכים לשלוח נתונים.'
 };
+// The fridge chosen last time. Browsers that expose approved devices (getDevices) can reconnect to it without the list.
+const known = () => LS.get('fridge-dev-v1', null);
+let skipKnown = false, autoAt = 0;
+async function reconnectKnown() {
+  const k = known(), bt = navigator.bluetooth;
+  if (!k || !bt || !bt.getDevices || S.link || S.conn !== 'idle') return false;
+  let dev = null;
+  try { dev = (await bt.getDevices()).find(d => (k.id && d.id === k.id) || (k.name && d.name === k.name)) || null; } catch (e) { log('ERR', 'getDevices | ' + ((e && e.message) || e)); }
+  if (!dev || S.link || S.conn !== 'idle') return false;
+  const link = new BleLink(onData, onDrop); link.adopt(dev);
+  log('BLE', 'reconnect to "' + (dev.name || '') + '" without the list'); setConn('connecting');
+  try {
+    await Promise.race([link.open(s => log('BLE', s)), sleep(9000).then(() => { throw new Error('timeout'); })]);
+    clearAlert('link'); S.lastErr = ''; begin(link, false); return true;
+  } catch (e) { log('ERR', 'reconnect | ' + ((e && e.message) || e)); link.close(); setConn('idle'); return false; }
+}
+function autoReconnect() { if (Date.now() - autoAt < 10000) return; autoAt = Date.now(); reconnectKnown(); }
 async function connect(all) {
   if (!navigator.bluetooth) { noBt(); return; }
   if (S.link) end();
   let stage = 'pick'; S.lastErr = '';
+  if (!all && !skipKnown && known() && navigator.bluetooth.getDevices) {
+    if (await reconnectKnown()) return;
+    skipKnown = true; // the tap is spent by now, so the list needs a fresh one
+    if (S.conn === 'idle' && !S.link) { S.lastErr = 'לא הצלחתי להתחבר אוטומטית למקרר השמור. לחץ שוב ובחר אותו מהרשימה.'; render(); }
+    return;
+  }
   try {
     const link = new BleLink(onData, onDrop);
     await link.pick(all); log('BLE', 'picked "' + (link.dev.name || '') + '"');
     setConn('connecting'); await link.open(s => { stage = s; log('BLE', s); });
-    clearAlert('link'); begin(link, false);
+    clearAlert('link'); skipKnown = false; LS.set('fridge-dev-v1', { id: link.dev.id || '', name: link.dev.name || '' }); begin(link, false);
   } catch (e) {
     const name = (e && e.name) || '', msg = (e && e.message) || String(e);
     log('ERR', stage + ' | ' + name + ': ' + msg);
@@ -791,7 +815,8 @@ function render() {
     const wait = S.conn !== 'idle';
     $('connText').textContent = { idle: 'המקרר לא מחובר', connecting: 'מתחבר…', on: 'מחובר, ממתין לנתונים', lost: 'החיבור נפל' }[S.conn];
     $('gateT').textContent = !wait ? 'חבר את המקרר' : S.noAnswer ? 'המקרר מחובר אבל לא עונה' : 'מתחבר למקרר…';
-    $('gateS').textContent = !wait ? (IOS ? 'תיפתח רשימה של כל מכשירי ה-Bluetooth בסביבה. בחר בה את המקרר.' : 'סגור קודם את האפליקציה המקורית של המקרר. הוא מקבל חיבור אחד בלבד.') : S.noAnswer ? 'פתח את "אבחון חיבור" למטה, העתק את היומן ושלח אותו לבדיקה.' : 'זה לוקח כמה שניות.';
+    const kn = known(), kname = kn && kn.name ? '\u2066' + kn.name + '\u2069' : '';
+    $('gateS').textContent = !wait ? (kname ? 'ברשימת המכשירים המקרר שלך מופיע בשם ' + kname + '.' : IOS ? 'תיפתח רשימה של כל מכשירי ה-Bluetooth בסביבה. בחר בה את המקרר.' : 'סגור קודם את האפליקציה המקורית של המקרר. הוא מקבל חיבור אחד בלבד.') : S.noAnswer ? 'פתח את "אבחון חיבור" למטה, העתק את היומן ושלח אותו לבדיקה.' : 'זה לוקח כמה שניות.';
     $('btnGate').hidden = wait; $('btnTry').hidden = wait; $('btnGateAll').hidden = wait || IOS;
     const ge = $('gateErr'); ge.textContent = wait ? '' : (S.lastErr || ''); ge.hidden = !ge.textContent;
     $('subDiag').textContent = 'יומן תעבורה וחיפוש מכשירים'; app.dataset.cool = '0'; delete app.dataset.pwr; drawCharts(); return;
@@ -916,9 +941,10 @@ try { localStorage.removeItem('fridge-carphoto-v1'); } catch (err) {} // feature
 addEventListener('pagehide', () => { if (!S.demo && S.link) LS.set('fridge-hist-v1', S.hist); });
 addEventListener('resize', drawCharts);
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', drawCharts);
-$('ver').textContent = 'גרסה 1.2';
+$('ver').textContent = 'גרסה 1.3';
 fillCfg(); render();
-if (!navigator.bluetooth) noBt();
+if (!navigator.bluetooth) noBt(); else autoReconnect();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.conn === 'idle' && !S.link && navigator.bluetooth) autoReconnect(); });
 })();
 </script>
 </body>
