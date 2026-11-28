@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>שלט מקרר לג׳ימני</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one phone column on black. The car wears its paint; the only colour in the UI is the temperature itself,
+   driven by --th/--ts (set from the target temperature). One hero control: an instrument dial. Everything else stays quiet. */
+:root{
+  --bg:#F3F4F5; --panel:#FFFFFF; --well:#E4E6E9; --ink:#0D0F12; --muted:#5C636D; --line:#D8DBE0;
+  --good:#1C8A57; --on-good:#FFFFFF; --warn:#A8650A; --crit:#C7352E;
+  --car:#8F9396; --car-hi:#B4B8BB; --car-lo:#72767A; --trim:#1A1C1F; --glass:#2A323A; --tyre:#15171A; --rim:#4A4E53;
+  --fr-light:#C9CED3; --fr-dark:#3A4048; --shadow:rgba(0,0,0,.16);
+  --th:207; --ts:88%; --tl:40%; --tc:hsl(var(--th),var(--ts),var(--tl));
+  --f:'Rubik','Arial Hebrew',Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#000000; --panel:#121315; --well:#1F2124; --ink:#F4F5F6; --muted:#9299A2; --line:#24262A;
+    --good:#46C487; --on-good:#03130B; --warn:#EFA63A; --crit:#FF6A5E;
+    --car:#93979A; --car-hi:#B9BDC0; --car-lo:#6C7074; --trim:#25282C; --glass:#141A20; --tyre:#1B1D20; --rim:#5A5E63;
+    --fr-light:#C3C8CD; --fr-dark:#3D434B; --shadow:rgba(255,255,255,.06); --tl:66%;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#000000; --panel:#121315; --well:#1F2124; --ink:#F4F5F6; --muted:#9299A2; --line:#24262A;
+  --good:#46C487; --on-good:#03130B; --warn:#EFA63A; --crit:#FF6A5E;
+  --car:#93979A; --car-hi:#B9BDC0; --car-lo:#6C7074; --trim:#25282C; --glass:#141A20; --tyre:#1B1D20; --rim:#5A5E63;
+  --fr-light:#C3C8CD; --fr-dark:#3D434B; --shadow:rgba(255,255,255,.06); --tl:66%;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;overflow-x:hidden;overflow-x:clip}
+body{touch-action:pan-y pinch-zoom;overscroll-behavior-x:none;background:var(--bg);color:var(--ink);font-family:var(--f);font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button,summary{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+[hidden]{display:none!important}
+.n{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.vh{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.app{max-width:460px;margin:0 auto;padding:20px 18px 56px;display:grid;gap:20px}
+.app>*{min-width:0}
+#live{display:grid;gap:26px}
+#live[inert]{opacity:.45}
+
+/* header */
+.top{display:flex;align-items:center;gap:14px;min-height:56px}
+.me{width:52px;height:52px;border-radius:50%;object-fit:cover;flex:none;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--line)}
+.foot{display:grid;gap:14px;justify-items:center}
+h1{font-weight:500;font-size:clamp(24px,7.4vw,32px);line-height:1.1;margin:0}
+.top>div{min-width:0}
+.status{margin:4px 0 0;color:var(--muted);font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+[data-conn="on"][data-pwr="1"] .dot{background:var(--good);box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 25%,transparent)}
+[data-conn="on"][data-pwr="0"] .dot{background:none;box-shadow:inset 0 0 0 2px var(--muted)}
+[data-pwr="0"] #connText{color:var(--ink);font-weight:500}
+[data-conn="connecting"] .dot,[data-conn="lost"] .dot{background:var(--warn);animation:blink 1.2s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+.tag{background:var(--well);color:var(--ink);border-radius:6px;padding:1px 8px;font-size:12.5px;font-weight:500}
+.btn{border:0;background:var(--well);border-radius:999px;padding:10px 18px;min-height:44px;font-weight:500;font-size:15px;white-space:nowrap}
+.btn.cta{background:var(--ink);color:var(--bg);min-height:56px;font-size:17px;width:100%}
+.linkbtn{background:none;border:0;min-height:44px;color:var(--muted);font-size:15px;text-decoration:underline;text-underline-offset:4px}
+
+#alerts{display:grid;gap:8px}
+#alerts:empty{display:none}
+.alert{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--panel);border-inline-start:5px solid var(--crit);border-radius:14px;padding:12px 14px}
+.alert b{color:var(--crit);display:block;font-size:13.5px;font-weight:500}
+.notice{color:var(--muted);font-size:13.5px;margin:0;text-align:center}
+
+/* car */
+.scene svg{display:block;width:100%;height:auto}
+.coldglow{transition:opacity .4s}
+.cargo{stroke:var(--tc);stroke-width:3}
+[data-cool="1"] .cargo{animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{stroke-opacity:.2}}
+
+/* gate: not connected yet */
+.gate{background:var(--panel);border-radius:24px;padding:22px 20px;display:grid;gap:10px;justify-items:center;text-align:center}
+.gate h2{font-weight:500;font-size:20px;margin:0}
+.gate p{margin:0 0 6px;color:var(--muted);font-size:14.5px;max-width:30ch}
+
+/* dial */
+.gauge{position:relative;margin-top:-6px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.gauge::before{content:"";position:absolute;inset:6% 10% 24%;background:radial-gradient(closest-side,hsla(var(--th),var(--ts),var(--tl),.2),transparent);pointer-events:none;transition:background .4s}
+.gauge svg.dial{display:block;width:100%;height:auto;position:relative}
+.g-track{fill:none;stroke:var(--well);stroke-width:8;stroke-linecap:round}
+.g-fill{fill:none;stroke:var(--tc);stroke-width:8;stroke-linecap:round;transition:stroke .4s}
+.g-gap{fill:none;stroke:var(--tc);stroke-width:3.5;stroke-dasharray:.1 8;stroke-linecap:round;opacity:.8}
+.g-grab{fill:transparent;touch-action:none;cursor:grab}
+.g-knob{fill:var(--ink);stroke:var(--bg);stroke-width:4;pointer-events:none;transition:r .15s}
+.g-ring{fill:none;stroke:var(--tc);stroke-width:2.5;opacity:0;pointer-events:none;transition:opacity .15s}
+.gauge.held .g-knob{r:16px}
+.gauge.held .g-ring{opacity:1}
+.gauge.held .g-grab{cursor:grabbing}
+.gauge:has(#tRange:focus-visible) .g-knob{stroke:var(--tc);stroke-width:5}
+.g-now{stroke:var(--ink);stroke-width:3;stroke-linecap:round;pointer-events:none}
+.tick{stroke:var(--muted);stroke-width:1;opacity:.45}
+.tick.maj{stroke-width:1.6;opacity:.9}
+.tick.on{stroke:var(--tc);opacity:1}
+.tnum{direction:ltr;unicode-bidi:isolate;fill:var(--muted);font-family:var(--f);font-size:11px;text-anchor:middle;dominant-baseline:central}
+.g-center{position:absolute;inset:29% 0 auto;display:grid;justify-items:center;pointer-events:none;text-align:center}
+.g-center span{color:var(--muted);font-size:14px}
+.g-num{font-weight:300;font-size:clamp(60px,20vw,84px);line-height:1;letter-spacing:-.02em}
+.g-cur{margin:8px 0 0;font-size:15.5px;display:flex;align-items:center;gap:7px}
+.g-cur i{width:3px;height:13px;border-radius:2px;background:var(--ink)}
+.g-cur b{font-weight:500}
+.g-base{direction:ltr;display:flex;align-items:center;justify-content:center;gap:16px;margin-top:-22px;position:relative}
+.g-base button{width:60px;height:60px;border-radius:50%;border:0;background:var(--well);font-size:32px;font-weight:300;line-height:1;display:grid;place-items:center;flex:none}
+.g-base button:active{background:var(--ink);color:var(--bg);transform:scale(.94)}
+.g-base button,.q i,.food,.btn{transition:transform .12s,background .15s,color .15s}
+.q:active i,.food:active,.btn:active{transform:scale(.95)}
+.g-base svg{width:104px;height:auto;flex:none}
+.fr-stripe{fill:var(--tc);transition:fill .4s}
+.led{fill:var(--good);transition:fill .3s}
+/* fridge switched off: everything that showed cooling goes dark, and the dial says so in words */
+[data-pwr="0"] .led{fill:var(--trim)}
+[data-pwr="0"] .g-fill,[data-pwr="0"] .g-gap{display:none}
+[data-pwr="0"] .g-knob{fill:var(--muted)}
+[data-pwr="0"] .gauge::before,[data-pwr="0"] .coldglow{opacity:0}
+[data-pwr="0"] .cargo{stroke:var(--muted)}
+[data-pwr="0"] .g-num{font-size:clamp(44px,14vw,58px);font-weight:400;color:var(--muted);letter-spacing:0;line-height:1.45}
+
+/* quick actions: captions carry the state */
+.quick{display:flex;justify-content:space-between;gap:6px}
+.q{background:none;border:0;padding:0;display:grid;justify-items:center;align-content:start;gap:8px;font-size:13px;color:var(--muted);flex:1;line-height:1.25}
+.q i{width:60px;height:60px;border-radius:50%;background:var(--well);display:grid;place-items:center;color:var(--ink);transition:background .15s,color .15s}
+.q svg,.rowd summary i svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.q[data-on="1"] i{background:var(--ink);color:var(--bg)}
+.q[data-on="1"]{color:var(--ink)}
+.q .s1{display:none} .q[data-on="1"] .s1{display:block} .q[data-on="1"] .s0{display:none}
+#qPower[data-on="1"] i{background:var(--good);color:var(--on-good);box-shadow:0 0 0 5px color-mix(in srgb,var(--good) 24%,transparent)}
+#qPower[data-on="0"] i{box-shadow:inset 0 0 0 2px var(--muted)}
+#qPower.confirm i{background:var(--crit);color:#fff;box-shadow:none}
+.q.confirm{color:var(--crit)}
+
+/* food */
+.sec h2{font-weight:500;font-size:20px;margin:0 0 12px}
+.sub{color:var(--muted);font-size:13.5px;margin:0}
+.foods{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}
+.food{grid-column:span 3;display:grid;gap:2px;justify-items:center;align-content:center;border:1.5px solid transparent;background:var(--panel);border-radius:18px;padding:12px 4px;min-height:104px;text-align:center}
+.food:nth-child(n+5){grid-column:span 4}
+@media (max-width:339px){.food,.food:nth-child(n+5){grid-column:span 6}}
+.food svg{width:28px;height:28px;fill:none;stroke:hsl(var(--th),var(--ts),var(--tl));stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin-bottom:3px}
+.food span{font-size:13.5px;line-height:1.2}
+.food em{font-style:normal;font-size:14px;color:var(--muted)}
+.food[aria-pressed="true"]{border-color:hsl(var(--th),var(--ts),var(--tl));background:hsla(var(--th),var(--ts),var(--tl),.14)}
+.food[aria-pressed="true"] em{color:var(--ink)}
+
+/* rows */
+.rows{background:var(--panel);border-radius:22px;padding:2px 16px}
+.rowd+.rowd{border-top:1px solid var(--line)}
+.rowd summary{list-style:none;display:flex;align-items:center;gap:14px;min-height:68px;padding:10px 0}
+.rowd summary::-webkit-details-marker{display:none}
+.rowd summary i{flex:none;width:28px;display:grid;place-items:center;color:var(--muted)}
+.rowd summary span{flex:1;min-width:0}
+.rowd summary b{display:block;font-weight:400;font-size:17px}
+.rowd summary small{display:block;color:var(--muted);font-size:13.5px}
+.rowd summary .chev{flex:none;width:18px;height:18px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.rowd[open] summary .chev{transform:rotate(-90deg)}
+.rowd .body{padding:4px 0 22px;display:grid;gap:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.seg{display:inline-flex;background:var(--well);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;border-radius:999px;padding:8px 15px;min-height:44px;font-size:14.5px;font-weight:500;color:var(--muted);white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px var(--shadow)}
+.volt{display:flex;align-items:baseline;gap:10px}
+.volt b{font-weight:300;font-size:52px;line-height:1}
+.pill{border-radius:6px;padding:2px 8px;font-size:13px;font-weight:500;background:var(--well)}
+.pill[data-l="good"]{color:var(--good)} .pill[data-l="warn"]{color:var(--warn)} .pill[data-l="crit"]{color:var(--crit)}
+canvas{display:block;width:100%}
+#chart{height:210px} #spark{height:64px}
+.sw{appearance:none;-webkit-appearance:none;width:52px;height:32px;border-radius:999px;background:var(--well);position:relative;flex:none;margin:0;cursor:pointer;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:inset-inline-start .15s}
+.sw:checked{background:var(--good)} .sw:checked::after{inset-inline-start:23px}
+.num{width:60px;text-align:center;border:1px solid var(--line);background:var(--bg);font-size:16px;border-radius:10px;padding:8px 4px;min-height:44px;direction:ltr}
+.inl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:14.5px}
+pre{direction:ltr;text-align:left;background:var(--bg);border-radius:10px;padding:10px;font-size:11.5px;line-height:1.5;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0}
+#toast{position:fixed;inset-inline:16px;bottom:18px;margin:0 auto;max-width:424px;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;font-size:14.5px;display:none;z-index:5}
+#toast.show{display:block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main class="app" id="app" data-conn="idle" data-cool="0">
+
+  <header class="top">
+    <img class="me" alt="רני" width="52" height="52" src="data:image/jpeg;base64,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">
+    <div>
+      <h1>הג׳ימיני של רני</h1>
+      <p class="status"><span class="dot"></span><span id="connText">המקרר לא מחובר</span><span id="demoTag" class="tag" hidden>הדגמה</span></p>
+    </div>
+  </header>
+
+  <div id="alerts" aria-live="assertive"></div>
+
+  <section class="scene" aria-label="הרכב והמקרר">
+    <svg id="carArt" viewBox="0 14 640 286" role="img" aria-label="רכב שטח קומפקטי אפור עם מקרר בתא המטען">
+      <defs><radialGradient id="cold"><stop offset="0" style="stop-color:var(--tc);stop-opacity:.42"/><stop offset="1" style="stop-color:var(--tc);stop-opacity:0"/></radialGradient></defs>
+      <ellipse class="coldglow" cx="488" cy="150" rx="150" ry="132" fill="url(#cold)"/>
+      <ellipse cx="322" cy="288" rx="292" ry="9" fill="var(--shadow)"/>
+      <!-- spare wheel -->
+      <rect x="574" y="110" width="34" height="108" rx="13" fill="var(--tyre)"/>
+      <rect x="580" y="128" width="20" height="72" rx="8" fill="var(--trim)"/>
+      <!-- body -->
+      <path d="M50 134 Q50 127 58 126 L214 119 L240 44 Q244 34 255 34 L565 34 Q576 34 576 45 L576 246 L48 246 L44 200 Z" fill="var(--car)"/>
+      <path d="M44 200 L576 200 L576 246 L48 246 Z" fill="var(--car-lo)" opacity=".45"/>
+      <path d="M58 129 L212 122" stroke="var(--car-hi)" stroke-width="3" stroke-linecap="round"/>
+      <path d="M252 39 L568 39" stroke="var(--car-hi)" stroke-width="3" stroke-linecap="round"/>
+      <path d="M214 121 L576 121" stroke="var(--car-lo)" stroke-width="2"/>
+      <!-- glass -->
+      <path d="M216 118 L241 46 L249 46 L229 118 Z" fill="var(--glass)"/>
+      <path d="M238 114 L257 54 Q259 49 264 49 L376 49 L376 114 Z" fill="var(--glass)"/>
+      <rect x="392" y="49" width="168" height="65" rx="5" fill="var(--glass)"/>
+      <path d="M270 56 L330 56 L296 108 L246 108 Z" fill="#fff" opacity=".06"/>
+      <!-- door, handle, mirror -->
+      <path d="M229 121 L229 236 M384 44 L384 236" stroke="var(--car-lo)" stroke-width="2"/>
+      <rect x="346" y="134" width="26" height="8" rx="4" fill="var(--trim)"/>
+      <rect x="214" y="98" width="20" height="22" rx="5" fill="var(--trim)"/>
+      <rect x="204" y="142" width="9" height="5" rx="2" fill="#E0912B"/>
+      <!-- lamps, bumpers, sill -->
+      <rect x="48" y="138" width="9" height="22" rx="4" fill="#EEF2F5"/>
+      <rect x="47" y="166" width="7" height="8" rx="2" fill="#E0912B"/>
+      <path d="M38 198 L94 198 L88 248 L46 248 Q38 248 38 240 Z" fill="var(--trim)"/>
+      <path d="M552 206 L586 206 L586 240 Q586 248 578 248 L546 248 Z" fill="var(--trim)"/>
+      <rect x="572" y="214" width="8" height="18" rx="2" fill="#C4322B"/>
+      <rect x="210" y="236" width="220" height="12" fill="var(--trim)"/>
+      <!-- arches -->
+      <path d="M78 248 L96 171 Q97 166 103 166 L197 166 Q203 166 204 171 L222 248 Z" fill="var(--trim)"/>
+      <path d="M415 248 L433 171 Q434 166 440 166 L534 166 Q540 166 541 171 L559 248 Z" fill="var(--trim)"/>
+      <!-- wheels -->
+      <defs><g id="wheel">
+        <circle r="52" fill="var(--tyre)"/><circle r="44" fill="none" stroke="var(--trim)" stroke-width="2"/>
+        <circle r="31" fill="var(--rim)"/>
+        <g stroke="var(--tyre)" stroke-width="7" stroke-linecap="round"><path d="M0 -12V-24"/><path d="M11.4 -3.7L22.8 -7.4"/><path d="M7 9.7L14.1 19.4"/><path d="M-7 9.7L-14.1 19.4"/><path d="M-11.4 -3.7L-22.8 -7.4"/></g>
+        <circle r="6" fill="var(--tyre)"/>
+      </g></defs>
+      <use href="#wheel" x="150" y="233"/><use href="#wheel" x="487" y="233"/>
+      <!-- fridge in the cargo area -->
+      <g class="cargo">
+        <rect x="438" y="98" width="100" height="60" rx="7" fill="var(--fr-dark)"/>
+        <path d="M438 128 V105 Q438 98 445 98 H531 Q538 98 538 105 V128 Z" fill="var(--fr-light)" stroke="none"/>
+        <rect x="444" y="94" width="58" height="9" rx="3" fill="var(--trim)" stroke="none"/>
+        <circle class="led" cx="528" cy="105" r="3" stroke="none"/>
+        <path d="M512 108 l12 12 M512 116 l8 8 M518 106 l10 10" stroke="var(--fr-dark)" stroke-width="2" fill="none"/>
+        <rect x="438" y="98" width="100" height="60" rx="7" fill="none"/>
+      </g>
+    </svg>
+  </section>
+
+  <section class="gate" id="gate" aria-live="polite">
+    <h2 id="gateT">חבר את המקרר</h2>
+    <p id="gateS">סגור קודם את האפליקציה המקורית של המקרר. הוא מקבל חיבור אחד בלבד.</p>
+    <button class="btn cta" id="btnGate" type="button">התחבר למקרר</button>
+    <button class="linkbtn" id="btnTry" type="button">לנסות עם מקרר מדומה</button>
+  </section>
+
+  <div id="live" hidden>
+    <section class="gauge" id="gauge" aria-label="טמפרטורת יעד">
+      <svg class="dial" id="gSvg" viewBox="0 0 320 232" aria-hidden="true">
+        <g id="gTicks"></g>
+        <path class="g-track" id="gTrack"/>
+        <path class="g-gap" id="gGap"/>
+        <path class="g-fill" id="gFill"/>
+        <path class="g-now" id="gNow"/>
+        <circle class="g-ring" id="gRing" r="21"/>
+        <circle class="g-knob" id="gKnob" r="13"/>
+        <circle class="g-grab" id="gGrab" r="27"/>
+      </svg>
+      <div class="g-center">
+        <span id="gLab">יעד</span>
+        <b class="g-num n" id="tgtT">—</b>
+        <p class="g-cur"><i></i>במקרר עכשיו <b class="n" id="curT">—</b></p>
+      </div>
+      <div class="g-base">
+        <button type="button" id="tDown" aria-label="הורד מעלה אחת">−</button>
+        <svg viewBox="0 0 220 150" aria-hidden="true">
+          <rect x="62" y="4" width="72" height="30" rx="8" fill="none" stroke="var(--trim)" stroke-width="7"/>
+          <rect x="10" y="26" width="200" height="110" rx="12" fill="var(--fr-dark)"/>
+          <path d="M10 84 V38 Q10 26 22 26 H198 Q210 26 210 38 V84 Z" fill="var(--fr-light)"/>
+          <rect x="14" y="20" width="132" height="16" rx="6" fill="var(--trim)"/>
+          <rect x="66" y="30" width="34" height="24" rx="5" fill="var(--fr-light)" stroke="var(--fr-dark)" stroke-width="2"/>
+          <rect x="164" y="20" width="36" height="9" rx="3" fill="var(--trim)"/>
+          <circle class="led" cx="193" cy="24.500" r="2.800"/>
+          <g stroke="var(--fr-dark)" stroke-width="3" stroke-linecap="round"><path d="M166 52l22 22"/><path d="M176 48l20 20"/><path d="M164 62l16 16"/><path d="M188 48l10 10"/></g>
+          <rect class="fr-stripe" x="10" y="84" width="200" height="4"/>
+          <rect x="70" y="108" width="84" height="7" rx="3.5" fill="var(--trim)" opacity=".6"/>
+          <rect x="24" y="132" width="26" height="10" rx="3" fill="var(--trim)"/><rect x="170" y="132" width="26" height="10" rx="3" fill="var(--trim)"/>
+        </svg>
+        <button type="button" id="tUp" aria-label="העלה מעלה אחת">+</button>
+      </div>
+      <input class="vh" type="range" id="tRange" min="-20" max="20" step="1" value="4" aria-label="טמפרטורת יעד">
+    </section>
+
+    <nav class="quick" aria-label="פעולות מהירות">
+      <button class="q" id="qPower" type="button" data-on="0"><i><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></svg></i><span id="qPowerT">כבוי</span></button>
+      <button class="q" id="qEco" type="button" data-on="0"><i><svg class="s1" viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14 0 9-4 14-11 14"/><path d="M5 19c2-4 5-7 9-9"/></svg><svg class="s0" viewBox="0 0 24 24"><path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/></svg></i><span id="qEcoT">MAX</span></button>
+      <button class="q" id="qLock" type="button" data-on="0"><i><svg class="s1" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><svg class="s0" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.500-2"/></svg></i><span id="qLockT">מקשים פתוחים</span></button>
+      <button class="q" id="qWake" type="button" data-on="0" hidden><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg></i><span id="qWakeT">מסך רגיל</span></button>
+    </nav>
+
+    <section class="sec" aria-labelledby="hF">
+      <h2 id="hF">מה יש במקרר?</h2>
+      <div class="foods" id="foods"></div>
+      <p class="sub" style="margin-top:10px">לחיצה קובעת את היעד לפי טבלת הטמפרטורות במדריך המקרר.</p>
+    </section>
+  </div>
+
+  <div class="rows">
+    <details class="rowd">
+      <summary><i><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="11" rx="2"/><path d="M7 8V5.5M17 8V5.5M6.5 13h3M14.5 13h3M16 11.5v3"/></svg></i><span><b>מצבר הרכב</b><small id="subBatt">מתח והגנת מצבר</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></summary>
+      <div class="body">
+        <div class="volt"><b class="n" id="volts">—</b><span class="pill n" id="battPct" data-l="good" hidden></span></div>
+        <canvas id="spark" aria-label="מתח המצבר לאורך זמן"></canvas>
+        <div class="row"><span>הגנת מצבר</span>
+          <div class="seg" id="segBat" role="group" aria-label="הגנת מצבר"><button type="button" data-v="0">נמוכה</button><button type="button" data-v="1">בינונית</button><button type="button" data-v="2">גבוהה</button></div>
+        </div>
+        <p class="sub">גבוהה מנתקת את המדחס מוקדם ושומרת על מצבר ההתנעה. מתאים כשהמקרר מחובר לשקע המצת.</p>
+      </div>
+    </details>
+
+    <details class="rowd">
+      <summary><i><svg viewBox="0 0 24 24"><path d="M4 5v14h16"/><path d="M7 9c3 0 4 6 7 6s3-2 6-2"/></svg></i><span><b>טמפרטורה לאורך זמן</b><small id="subChart">גרף מול היעד</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></summary>
+      <div class="body">
+        <div class="seg" id="segRange" role="group" aria-label="טווח זמן" style="justify-self:start"><button type="button" data-v="15">15 דק׳</button><button type="button" data-v="60">שעה</button><button type="button" data-v="360">6 שעות</button></div>
+        <canvas id="chart" aria-label="גרף טמפרטורה מול יעד"></canvas>
+        <p class="sub">קו מלא: טמפרטורה בפועל. קו מקווקו: יעד. הנתונים נאספים רק כשהדף פתוח והמסך דולק.</p>
+      </div>
+    </details>
+
+    <details class="rowd">
+      <summary><i><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/></svg></i><span><b>התראות</b><small id="subAlerts">חריגה, מתח, ניתוק</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></summary>
+      <div class="body">
+        <div class="row">
+          <div><label for="aT">חריגת טמפרטורה</label>
+            <div class="inl">מעל היעד ב־<input class="num" id="aTd" type="number" inputmode="numeric" min="2" max="20" step="1">° למשך <input class="num" id="aTm" type="number" inputmode="numeric" min="1" max="120" step="1"> דק׳</div>
+            <p class="sub" id="armTxt"></p></div>
+          <input class="sw" type="checkbox" id="aT">
+        </div>
+        <div class="row">
+          <div><label for="aV">מתח מצבר נמוך</label>
+            <div class="inl">מתחת ל־<input class="num" id="aVv" type="number" inputmode="decimal" min="9" max="27" step="0.1"> V</div></div>
+          <input class="sw" type="checkbox" id="aV">
+        </div>
+        <div class="row"><label for="aL">ניתוק מהמקרר</label><input class="sw" type="checkbox" id="aL"></div>
+        <p class="sub">התראה מופיעה בראש הדף עם צליל. היא פועלת רק כשהדף פתוח בחזית.</p>
+      </div>
+    </details>
+
+
+    <details class="rowd" id="diag">
+      <summary><i><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" opacity="0"/><path d="M12 3v6l4 3-4 3v6M12 9L8 6M12 15l-4 3"/></svg></i><span><b>אבחון חיבור</b><small id="subDiag">יומן תעבורה וחיפוש מכשירים</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></summary>
+      <div class="body">
+        <p class="sub">אם המקרר לא מופיע ברשימה או לא מגיב, היומן הזה מראה מה נשלח ומה התקבל.</p>
+        <pre id="log">אין עדיין תעבורה.</pre>
+        <div class="inl"><button class="btn" id="btnCopy" type="button">העתק יומן</button><button class="btn" id="btnAll" type="button">חפש בכל המכשירים</button><button class="btn" id="btnDemo" type="button">מקרר מדומה</button></div>
+      </div>
+    </details>
+  </div>
+  <div class="foot">
+    <button id="btnConn" class="btn" type="button" hidden>התנתק</button>
+  <p id="noBt" class="notice" hidden>הדפדפן הזה חוסם Bluetooth, לכן מוצג מקרר מדומה. מקרר אמיתי מתחברים מאייפון דרך הדפדפן Bluefy, בכתובת HTTPS.</p>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+
+<script id="core">
+/* Alpicool-family BLE protocol (CAR FRIDGE FREEZER app). Pure logic, no DOM. */
+const Proto = (() => {
+  const SVC = 0x1234, WR = 0x1235, NT = 0x1236;
+  const CMD = { BIND: 0, QUERY: 1, SET: 2, RESET: 4, SET_LEFT: 5, SET_RIGHT: 6 };
+  const s8 = v => (v << 24) >> 24, u8 = v => v & 0xFF;
+
+  // FE FE | len = cmd+payload+2 | cmd | payload | 16-bit big-endian sum of everything before it
+  function frame(cmd, payload = []) {
+    const b = [0xFE, 0xFE, payload.length + 3, cmd, ...payload.map(u8)];
+    const sum = b.reduce((a, c) => a + c, 0) & 0xFFFF;
+    return Uint8Array.from([...b, sum >> 8, sum & 0xFF]);
+  }
+
+  // Reassembles frames from notifications that may arrive split or glued together.
+  class Parser {
+    constructor() { this.buf = []; this.last = 0; }
+    feed(chunk, now = Date.now()) {
+      if (now - this.last > 1500) this.buf = [];
+      this.last = now;
+      const b = this.buf, out = [];
+      for (const x of chunk) b.push(x);
+      for (;;) {
+        let i = 0;
+        while (i < b.length && !(b[i] === 0xFE && (i + 1 >= b.length || b[i + 1] === 0xFE))) i++;
+        b.splice(0, i);
+        if (b.length < 4) break;
+        const total = b[2] + 3;
+        if (b[2] < 3 || total > 80) { b.shift(); continue; }
+        if (b.length < total) break;
+        const sum = b.slice(0, total - 2).reduce((a, c) => a + c, 0);
+        const got = (b[total - 2] << 8) | b[total - 1];
+        if (got === (sum & 0xFFFF) || got === ((sum * 2) & 0xFFFF)) {
+          out.push({ cmd: b[3], data: b.slice(4, total - 2) });
+          b.splice(0, total);
+        } else b.shift();
+      }
+      return out;
+    }
+  }
+
+  function decode(d) {
+    if (d.length < 18) return null;
+    const st = {
+      locked: !!d[0], on: !!d[1], mode: d[2], batSaver: d[3],
+      target: s8(d[4]), tMax: s8(d[5]), tMin: s8(d[6]), hyst: s8(d[7]), delay: d[8], unit: d[9],
+      tc: [s8(d[10]), s8(d[11]), s8(d[12]), s8(d[13])],
+      current: s8(d[14]), batPct: d[15], volts: d[16] + d[17] / 10, zone2: null
+    };
+    if (d.length >= 28) st.zone2 = { target: s8(d[18]), hyst: s8(d[21]), tc: [s8(d[22]), s8(d[23]), s8(d[24]), s8(d[25])], current: s8(d[26]) };
+    return st;
+  }
+
+  // The fridge has no single-field setters except target temperature: every other change resends the whole block.
+  function setPayload(st) {
+    const p = [+st.locked, +st.on, st.mode, st.batSaver, st.target, st.tMax, st.tMin, st.hyst, st.delay, st.unit, ...st.tc];
+    if (st.zone2) p.push(st.zone2.target, 0, 0, st.zone2.hyst, ...st.zone2.tc, 0, 0, 0);
+    return p;
+  }
+
+  // Simulated fridge speaking the same bytes, for demo mode and tests.
+  class SimFridge {
+    constructor(emit) {
+      this.emit = emit; this.p = new Parser(); this.t = 9.2; this.at = Date.now();
+      this.st = { locked: false, on: true, mode: 0, batSaver: 2, target: 4, tMax: 20, tMin: -20, hyst: 2, delay: 0, unit: 0, tc: [0, 0, 0, 0] };
+    }
+    step(now) {
+      const dt = Math.max(0, (now - this.at) / 1000); this.at = now;
+      const goal = this.st.on ? this.st.target - 0.4 : 27, tau = this.st.on ? (this.st.mode ? 40 : 22) : 120;
+      this.t += (goal - this.t) * (1 - Math.exp(-dt / tau));
+    }
+    status(cmd) {
+      const s = this.st, cooling = s.on && this.t > s.target + 0.5;
+      const v = 12.8 - (cooling ? 0.3 : 0) + Math.sin(this.at / 9000) * 0.1;
+      const vi = Math.floor(v), vd = Math.round((v - vi) * 10) % 10;
+      return frame(cmd, [...setPayload(s), Math.round(this.t), Math.max(0, Math.min(100, Math.round((v - 11.6) * 80))), vi, vd]);
+    }
+    write(bytes, now = Date.now()) {
+      for (const f of this.p.feed(bytes, now)) {
+        this.step(now);
+        if (f.cmd === CMD.QUERY) { const r = this.status(CMD.QUERY); this.emit(r.slice(0, 11)); this.emit(r.slice(11)); } // split on purpose
+        else if (f.cmd === CMD.SET && f.data.length >= 14) {
+          const d = f.data;
+          Object.assign(this.st, { locked: !!d[0], on: !!d[1], mode: d[2], batSaver: d[3], target: s8(d[4]) });
+          this.emit(this.status(CMD.SET));
+        } else if (f.cmd === CMD.SET_LEFT) { this.st.target = Math.max(this.st.tMin, Math.min(this.st.tMax, s8(f.data[0]))); this.emit(frame(CMD.SET_LEFT, [this.st.target])); }
+        else if (f.cmd === CMD.BIND) this.emit(frame(CMD.BIND, [1]));
+      }
+    }
+  }
+  return { SVC, WR, NT, CMD, frame, Parser, decode, setPayload, SimFridge };
+})();
+if (typeof module !== 'undefined') module.exports = Proto;
+</script>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const { CMD } = Proto;
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join(' ');
+const fmtT = v => (v < 0 ? '−' : '') + Math.abs(v) + '°';
+const fmtI = v => '⁦' + fmtT(v) + '⁩'; // isolated, for use inside Hebrew sentences
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const noMotion = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+// Recommended temperatures from the fridge manual's table (°C). Ranges are set to a value inside the range.
+const FOODS = [
+  { id: 'drinks', n: 'משקאות', c: 5, i: '<path d="M10 3h4v3l2 3v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9l2-3z"/><path d="M8 13h8"/>' },
+  { id: 'fruit', n: 'פירות', c: 6, i: '<path d="M12 8.500c-2-2-6-1.500-6 3.500 0 4 2.500 8 4.500 8 .800 0 1-.500 1.500-.500s.700.500 1.500.500c2 0 4.500-4 4.500-8 0-5-4-5.500-6-3.500z"/><path d="M12 8.500c0-2 1-3.500 2.500-4.500"/>' },
+  { id: 'veg', n: 'ירקות', c: 6, i: '<path d="M14 9a3 3 0 0 1 1.500 4.500L6.500 21H3v-3.500L10.500 9.500A3 3 0 0 1 14 9z"/><path d="M15 9l1.500-5M15 9l5-2M9 13.500l1.500 1.500M6.500 16.500l1.500 1.500"/>' },
+  { id: 'deli', n: 'אוכל מוכן', c: 4, i: '<path d="M5 17a7 7 0 0 1 14 0"/><path d="M3 17h18M12 10V7.500M5 20.500h14"/>' },
+  { id: 'wine', n: 'יין', c: 10, i: '<path d="M8 3h8l-.500 5a3.500 3.500 0 0 1-7 0z"/><path d="M12 11.500V20M8.500 20.500h7"/>' },
+  { id: 'ice', n: 'גלידה', c: -10, i: '<path d="M7.500 10a4.500 4.500 0 0 1 9 0"/><path d="M6.500 10h11L12 21.500z"/>' },
+  { id: 'meat', n: 'בשר קפוא', c: -18, i: '<path d="M4.500 11c0-4 4-6.500 8.500-5.500s7.500 4 6.500 8-5 6-9 5-6-3.500-6-7.500z"/><circle cx="11" cy="11.500" r="1.800"/>' }
+];
+
+const S = {
+  link: null, st: null, conn: 'idle', demo: false, pend: null, pendAt: 0, lastRx: 0, poll: null, parser: new Proto.Parser(),
+  hist: LS.get('fridge-hist-v1', []), lastHist: 0, lastSave: 0, range: LS.get('fridge-range-v1', 60), food: LS.get('fridge-food-v1', null),
+  cfg: Object.assign({ tOn: true, tDelta: 6, tMin: 15, vOn: true, vMin: null, lOn: true }, LS.get('fridge-cfg-v1', {})),
+  armed: false, armTarget: null, overAt: 0, lowN: 0, log: [], wake: null, noAnswer: false, intro: 0, offArm: 0, ticksKey: ''
+};
+
+/* ---------- links ---------- */
+class BleLink {
+  constructor(onData, onDrop) { this.onData = onData; this.onDrop = onDrop; this.q = Promise.resolve(); this.closing = false; }
+  async pick(all) {
+    const opt = all ? { acceptAllDevices: true, optionalServices: [Proto.SVC] }
+      : { filters: [{ services: [Proto.SVC] }, ...['A1-', 'AK1-', 'AK2-', 'AK3-', 'WT-'].map(namePrefix => ({ namePrefix }))], optionalServices: [Proto.SVC] };
+    this.dev = await navigator.bluetooth.requestDevice(opt);
+    this.dev.addEventListener('gattserverdisconnected', () => { if (!this.closing) this.onDrop(); });
+  }
+  async open() {
+    const srv = await this.dev.gatt.connect(), svc = await srv.getPrimaryService(Proto.SVC);
+    this.wr = await svc.getCharacteristic(Proto.WR);
+    const nt = await svc.getCharacteristic(Proto.NT);
+    await nt.startNotifications();
+    nt.addEventListener('characteristicvaluechanged', e => { const v = e.target.value; this.onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
+  }
+  write(b) {
+    const c = this.wr, p = c.properties || {};
+    const go = () => p.writeWithoutResponse && c.writeValueWithoutResponse ? c.writeValueWithoutResponse(b) : c.writeValueWithResponse ? c.writeValueWithResponse(b) : c.writeValue(b);
+    this.q = this.q.then(go).catch(e => log('ERR', e.message)); return this.q;
+  }
+  close() { this.closing = true; try { this.dev.gatt.disconnect(); } catch (e) {} }
+  get name() { return (this.dev && this.dev.name) || 'מקרר'; }
+}
+class DemoLink {
+  constructor(onData) { this.sim = new Proto.SimFridge(c => setTimeout(() => onData(c), 40)); }
+  write(b) { this.sim.write(b); return Promise.resolve(); }
+  close() {} get name() { return 'מקרר מדומה'; }
+}
+
+/* ---------- traffic ---------- */
+function log(dir, txt) {
+  S.log.push(new Date().toLocaleTimeString('he-IL', { hour12: false }) + ' ' + dir + ' ' + txt);
+  if (S.log.length > 80) S.log.shift();
+  if ($('diag').open) $('log').textContent = S.log.join('\n');
+}
+function send(cmd, payload) { if (!S.link) return; const b = Proto.frame(cmd, payload); log('TX', hex(b)); S.link.write(b); }
+const query = () => send(CMD.QUERY);
+function onData(chunk) {
+  log('RX', hex(chunk));
+  for (const f of S.parser.feed(chunk)) {
+    if ((f.cmd === CMD.QUERY || f.cmd === CMD.SET) && f.data.length >= 18) onStatus(Proto.decode(f.data));
+  }
+}
+function onStatus(st) {
+  const now = Date.now(), first = !S.st;
+  if (S.st && S.st.unit !== st.unit) S.hist = [];
+  S.st = st; S.lastRx = now; S.noAnswer = false;
+  if (S.pend !== null && (st.target === S.pend || now - S.pendAt > 6000)) S.pend = null;
+  if (S.cfg.vMin === null && st.volts > 0) { S.cfg.vMin = st.volts > 18 ? 23.6 : 11.8; fillCfg(); }
+  if (first && S.demo) seedDemo(st);
+  if (now - S.lastHist >= 10000) {
+    S.hist.push({ t: now, c: st.current, g: st.target, v: st.volts }); S.lastHist = now;
+    if (S.hist.length > 2200) S.hist.splice(0, S.hist.length - 2200);
+    if (!S.demo && now - S.lastSave > 60000) { LS.set('fridge-hist-v1', S.hist); S.lastSave = now; }
+  }
+  checkAlerts(st, now);
+  if (first && !noMotion()) { S.intro = performance.now(); requestAnimationFrame(introFrame); }
+  render();
+}
+function seedDemo(st) {
+  const now = Date.now(); S.hist = [];
+  for (let i = 330; i >= 1; i--) { const e = (330 - i) / 6; S.hist.push({ t: now - i * 10000, c: Math.round(st.current + (26 - st.current) * Math.exp(-e / 11)), g: st.target, v: +(12.5 + Math.sin(i / 14) * 0.12).toFixed(1) }); }
+}
+
+/* ---------- commands ---------- */
+let tDeb = null;
+function setTarget(v, foodId = null) {
+  const st = S.st; if (!st) return;
+  v = clamp(Math.round(v), st.tMin, st.tMax);
+  if (v === (S.pend !== null ? S.pend : st.target) && foodId === S.food) return;
+  S.pend = v; S.pendAt = Date.now(); S.food = foodId; LS.set('fridge-food-v1', foodId); render();
+  clearTimeout(tDeb);
+  tDeb = setTimeout(() => { send(CMD.SET_LEFT, [v]); setTimeout(query, 350); }, 450);
+}
+function patch(o) {
+  if (!S.st) return;
+  Object.assign(S.st, o);
+  if (S.pend !== null) S.st.target = S.pend;
+  send(CMD.SET, Proto.setPayload(S.st)); setTimeout(query, 350); render();
+}
+
+/* ---------- connection ---------- */
+function setConn(c) { S.conn = c; render(); }
+function begin(link, demo) {
+  S.link = link; S.demo = demo; S.st = null; S.lastRx = 0; S.parser = new Proto.Parser(); S.armed = false; S.overAt = 0; S.lowN = 0; S.noAnswer = false; S.pend = null;
+  if (demo) S.hist = []; else if (S.histDemo) S.hist = LS.get('fridge-hist-v1', []);
+  S.histDemo = demo;
+  clearInterval(S.poll); S.poll = setInterval(query, 2000); setConn('on'); query();
+  setTimeout(() => { if (S.link === link && !S.st) { S.noAnswer = true; render(); } }, 8000);
+}
+function end() { clearInterval(S.poll); if (S.link) S.link.close(); if (!S.demo) LS.set('fridge-hist-v1', S.hist); S.link = null; S.st = null; S.demo = false; setConn('idle'); }
+async function connect(all) {
+  if (!navigator.bluetooth) { noBt(); return; }
+  if (S.link) end();
+  try {
+    const link = new BleLink(onData, onDrop);
+    await link.pick(all); setConn('connecting'); await link.open(); clearAlert('link'); begin(link, false);
+  } catch (e) {
+    setConn('idle');
+    if (e.name === 'NotFoundError') return;
+    if (e.name === 'SecurityError' || e.name === 'NotAllowedError') { noBt(); return; }
+    log('ERR', e.name + ': ' + e.message);
+    toast('החיבור נכשל. סגור את האפליקציה המקורית של המקרר ונסה שוב.');
+  }
+}
+async function onDrop() {
+  if (S.conn !== 'on') return;
+  clearInterval(S.poll); setConn('lost'); const link = S.link;
+  for (let i = 1; i <= 5; i++) {
+    await sleep(1500 * i); if (S.link !== link || S.conn !== 'lost') return;
+    try { await link.open(); S.poll = setInterval(query, 2000); setConn('on'); query(); return; } catch (e) {}
+  }
+  S.link = null; S.st = null; setConn('idle'); if (S.cfg.lOn) raise('link', 'החיבור למקרר נותק', 'בדוק שהמקרר מקבל מתח ושהטלפון בטווח.');
+}
+function demo() { if (S.link) end(); begin(new DemoLink(onData), true); }
+function noBt() { $('noBt').hidden = false; if (!S.link) demo(); else toast('הדפדפן הזה חוסם Bluetooth. מקרר אמיתי מתחברים מאייפון דרך Bluefy, בכתובת HTTPS.'); }
+
+/* ---------- alerts ---------- */
+const active = {};
+let ac = null, beepTimer = null;
+function beep() {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    [0, .28, .56].forEach(d => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + d); o.stop(ac.currentTime + d + .16); });
+  } catch (e) {}
+  if (navigator.vibrate) try { navigator.vibrate([200, 100, 200]); } catch (e) {}
+}
+function raise(id, title, text) {
+  if (active[id]) return; active[id] = { title, text }; beep();
+  if (!beepTimer) beepTimer = setInterval(() => Object.keys(active).length ? beep() : (clearInterval(beepTimer), beepTimer = null), 20000);
+  drawAlerts();
+}
+function clearAlert(id) { if (active[id]) { delete active[id]; drawAlerts(); } }
+function drawAlerts() {
+  subAlerts();
+  const box = $('alerts'); box.textContent = '';
+  for (const id in active) {
+    const d = document.createElement('div'); d.className = 'alert';
+    const t = document.createElement('div'), b = document.createElement('b'), x = document.createElement('button');
+    b.textContent = active[id].title; t.append(b, active[id].text);
+    x.className = 'btn'; x.type = 'button'; x.textContent = 'הבנתי'; x.onclick = () => clearAlert(id);
+    d.append(t, x); box.append(d);
+  }
+}
+function checkAlerts(st, now) {
+  const c = S.cfg;
+  if (S.armTarget !== st.target) { S.armed = false; S.armTarget = st.target; S.overAt = 0; }
+  if (st.on && st.current <= st.target + 1) S.armed = true;
+  if (c.tOn && st.on && S.armed && st.current > st.target + c.tDelta) {
+    S.overAt = S.overAt || now;
+    if (now - S.overAt >= c.tMin * 60000) raise('temp', 'חריגת טמפרטורה', `במקרר ${fmtI(st.current)}, היעד ${fmtI(st.target)}. בדוק שהמכסה סגור ושהמדחס פועל.`);
+  } else { S.overAt = 0; if (st.current <= st.target + c.tDelta) clearAlert('temp'); }
+  if (c.vOn && c.vMin && st.volts > 0) {
+    if (st.volts <= c.vMin) { if (++S.lowN >= 3) raise('volt', 'מתח מצבר נמוך', `המצבר ירד ל־⁦${st.volts.toFixed(1)}V⁩. התנע את הרכב או נתק את המקרר.`); }
+    else if (st.volts > c.vMin + 0.2) { S.lowN = 0; clearAlert('volt'); }
+  }
+}
+
+/* ---------- temperature colour: the only colour in the UI ---------- */
+function thermal(v, unit) {
+  const c = unit ? (v - 32) * 5 / 9 : v;
+  return c <= 12 ? [207, Math.round(96 - 82 * clamp((c + 20) / 32, 0, 1))] : [35, Math.round(14 + 82 * clamp((c - 12) / 8, 0, 1))];
+}
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const thermalCss = (v, unit) => { const [h, s] = thermal(v, unit); return `hsl(${h}, ${s}%, ${css('--tl')})`; };
+
+/* ---------- dial ---------- */
+const CX = 160, CY = 150, R = 128, A0 = 150, SWEEP = 240;
+const pol = (a, r) => { const t = a * Math.PI / 180; return [(CX + r * Math.cos(t)).toFixed(2), (CY + r * Math.sin(t)).toFixed(2)]; };
+function arc(a0, a1, r = R) {
+  if (a1 < a0) [a0, a1] = [a1, a0];
+  if (a1 - a0 < 0.01) return '';
+  const p0 = pol(a0, r), p1 = pol(a1, r);
+  return `M${p0[0]} ${p0[1]} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${p1[0]} ${p1[1]}`;
+}
+const ang = (v, st) => A0 + clamp((v - st.tMin) / ((st.tMax - st.tMin) || 1), 0, 1) * SWEEP;
+function buildTicks(st) {
+  const key = st.tMin + '|' + st.tMax; if (key === S.ticksKey) return; S.ticksKey = key;
+  const NS = 'http://www.w3.org/2000/svg', g = $('gTicks'); g.textContent = '';
+  const step = st.tMax - st.tMin > 60 ? 2 : 1;
+  for (let v = Math.ceil(st.tMin / step) * step; v <= st.tMax; v += step) {
+    const a = ang(v, st), maj = v % 10 === 0, mid = v % 5 === 0;
+    const p0 = pol(a, R - 11), p1 = pol(a, R - (maj ? 21 : mid ? 17 : 14));
+    const l = document.createElementNS(NS, 'line'); l.setAttribute('x1', p0[0]); l.setAttribute('y1', p0[1]); l.setAttribute('x2', p1[0]); l.setAttribute('y2', p1[1]);
+    l.setAttribute('class', maj || mid ? 'tick maj' : 'tick'); l.dataset.v = v; g.append(l);
+    if (maj) { const p = pol(a, R - 33), t = document.createElementNS(NS, 'text'); t.setAttribute('x', p[0]); t.setAttribute('y', p[1]); t.setAttribute('class', 'tnum'); t.textContent = (v < 0 ? '−' : '') + Math.abs(v); g.append(t); }
+  }
+  $('gTrack').setAttribute('d', arc(A0, A0 + SWEEP));
+}
+function drawDial(k = 1) {
+  const st = S.st; if (!st) return;
+  buildTicks(st);
+  const tgt = S.pend !== null ? S.pend : st.target;
+  const vT = st.tMin + (tgt - st.tMin) * k, vC = st.tMin + (st.current - st.tMin) * k;
+  const aT = ang(vT, st), aC = ang(vC, st);
+  $('gFill').setAttribute('d', arc(A0, aT));
+  $('gGap').setAttribute('d', st.on ? arc(aT, aC) : '');
+  const kp = pol(aT, R); for (const id of ['gKnob', 'gRing', 'gGrab']) { $(id).setAttribute('cx', kp[0]); $(id).setAttribute('cy', kp[1]); }
+  for (const l of $('gTicks').querySelectorAll('line')) l.classList.toggle('on', st.on && +l.dataset.v <= vT + 0.01);
+  const n0 = pol(aC, R + 7), n1 = pol(aC, R + 19); $('gNow').setAttribute('d', `M${n0[0]} ${n0[1]} L${n1[0]} ${n1[1]}`);
+  $('tgtT').textContent = st.on ? fmtT(Math.round(vT)) : 'כבוי';
+  $('gLab').textContent = st.on ? 'יעד' : 'יעד שמור ' + fmtI(tgt);
+  $('curT').textContent = fmtT(Math.round(vC));
+}
+function introFrame(now) {
+  const k = clamp((now - S.intro) / 900, 0, 1);
+  drawDial(1 - Math.pow(1 - k, 3));
+  if (k < 1) requestAnimationFrame(introFrame); else S.intro = 0;
+}
+let hintAt = 0;
+(() => {
+  const grab = $('gGrab'), svg = $('gSvg'), box = $('gauge'); let held = false, timer = null, start = null;
+  const val = e => {
+    const r = svg.getBoundingClientRect(), st = S.st;
+    let a = Math.atan2((e.clientY - r.top) / r.height * 232 - CY, (e.clientX - r.left) / r.width * 320 - CX) * 180 / Math.PI;
+    if (a < 90) a += 360;
+    return st.tMin + (clamp(a, A0, A0 + SWEEP) - A0) / SWEEP * (st.tMax - st.tMin);
+  };
+  const hold = () => { timer = null; held = true; box.classList.add('held'); $('gKnob').setAttribute('r', 16); if (navigator.vibrate) try { navigator.vibrate(10); } catch (x) {} };
+  const release = () => {
+    clearTimeout(timer); timer = null;
+    if (!held && start && Date.now() - hintAt > 15000) { hintAt = Date.now(); toast('לשינוי היעד: החזק רגע את הכפתור שעל הקשת ואז גרור. אפשר גם ב־− ו־+.'); }
+    held = false; start = null; box.classList.remove('held'); $('gKnob').setAttribute('r', 13);
+  };
+  grab.addEventListener('pointerdown', e => {
+    if (!S.st || S.conn !== 'on') return;
+    e.preventDefault(); try { grab.setPointerCapture(e.pointerId); } catch (x) {}
+    start = [e.clientX, e.clientY];
+    if (e.pointerType === 'mouse') hold(); else timer = setTimeout(hold, 220);
+  });
+  grab.addEventListener('pointermove', e => {
+    if (held) setTarget(val(e));
+    else if (timer && start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 12) { clearTimeout(timer); timer = null; }
+  });
+  for (const ev of ['pointerup', 'pointercancel']) grab.addEventListener(ev, release);
+  grab.addEventListener('contextmenu', e => e.preventDefault());
+})();
+
+/* ---------- render ---------- */
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 6000); }
+function press(el, on) { el.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+function quick(id, on, text, label) { const b = $(id); b.dataset.on = on ? '1' : '0'; $(id + 'T').textContent = text; b.setAttribute('aria-label', label); }
+function subAlerts() { const c = S.cfg, n = [c.tOn, c.vOn, c.lOn].filter(Boolean).length; $('subAlerts').textContent = Object.keys(active).length ? 'יש התראה פעילה' : n ? n + ' מתוך 3 פעילות' : 'כבויות'; }
+function render() {
+  subAlerts();
+  const st = S.st, app = $('app'), live = !!st && (S.conn === 'on' || S.conn === 'lost');
+  app.dataset.conn = S.conn;
+  $('live').hidden = !live; $('live').inert = S.conn !== 'on';
+  $('gate').hidden = live;
+  $('demoTag').hidden = !(S.demo && live);
+  const bc = $('btnConn'); bc.hidden = S.conn === 'idle'; bc.textContent = S.demo ? 'חבר מקרר אמיתי' : 'התנתק מהמקרר';
+  if (!live) {
+    const wait = S.conn !== 'idle';
+    $('connText').textContent = { idle: 'המקרר לא מחובר', connecting: 'מתחבר…', on: 'מחובר, ממתין לנתונים', lost: 'החיבור נפל' }[S.conn];
+    $('gateT').textContent = !wait ? 'חבר את המקרר' : S.noAnswer ? 'המקרר מחובר אבל לא עונה' : 'מתחבר למקרר…';
+    $('gateS').textContent = !wait ? 'סגור קודם את האפליקציה המקורית של המקרר. הוא מקבל חיבור אחד בלבד.' : S.noAnswer ? 'פתח את "אבחון חיבור" למטה, העתק את היומן ושלח אותו לבדיקה.' : 'זה לוקח כמה שניות.';
+    $('btnGate').hidden = wait; $('btnTry').hidden = wait;
+    $('subDiag').textContent = 'יומן תעבורה וחיפוש מכשירים'; app.dataset.cool = '0'; delete app.dataset.pwr; drawCharts(); return;
+  }
+  const tgt = S.pend !== null ? S.pend : st.target, cooling = st.on && st.current > tgt + 1;
+  app.dataset.pwr = st.on ? '1' : '0';
+  $('connText').textContent = S.conn === 'lost' ? 'החיבור נפל, מנסה שוב…' : !st.on ? 'המקרר כבוי' : cooling ? 'דולק, מקרר ל־' + fmtI(tgt) : st.current < tgt - 1 ? 'דולק, קר מהיעד' : 'דולק, הגיע ליעד';
+  $('subDiag').textContent = 'מחובר ל' + (S.demo ? 'מקרר מדומה' : '־' + S.link.name);
+  app.dataset.cool = cooling && S.conn === 'on' ? '1' : '0';
+  const [h, s] = thermal(tgt, st.unit), root = document.documentElement.style;
+  root.setProperty('--th', h); root.setProperty('--ts', (st.on ? s : 0) + '%');
+  if (!S.intro) drawDial(1);
+  const r = $('tRange'); r.min = st.tMin; r.max = st.tMax; r.value = tgt; r.setAttribute('aria-valuetext', `יעד ${tgt}, עכשיו ${st.current}`);
+  const arm = S.offArm && Date.now() - S.offArm < 3000;
+  $('qPower').classList.toggle('confirm', !!arm && st.on);
+  quick('qPower', st.on, arm && st.on ? 'לחץ שוב לכיבוי' : st.on ? 'דולק' : 'כבוי', st.on ? 'המקרר דולק. לחץ פעמיים לכיבוי' : 'המקרר כבוי. לחץ להדלקה');
+  quick('qEco', st.mode === 1, st.mode === 1 ? 'מצב ECO' : 'מצב MAX', st.mode === 1 ? 'מצב חיסכון ECO. לחץ למעבר ל-MAX' : 'מצב קירור מהיר MAX. לחץ למעבר ל-ECO');
+  quick('qLock', st.locked, st.locked ? 'מקשים נעולים' : 'מקשים פתוחים', st.locked ? 'מקשי המקרר נעולים. לחץ לשחרור' : 'מקשי המקרר פתוחים. לחץ לנעילה');
+  quick('qWake', !!S.wake, S.wake ? 'מסך דולק' : 'מסך רגיל', S.wake ? 'המסך נשאר דולק. לחץ לביטול' : 'השאר את המסך דולק');
+  for (const b of $('segBat').children) press(b, +b.dataset.v === st.batSaver);
+  $('volts').textContent = st.volts > 0 ? st.volts.toFixed(1) + 'V' : '—';
+  const p = $('battPct'); p.hidden = st.batPct > 100; p.textContent = st.batPct + '%'; p.dataset.l = st.batPct >= 50 ? 'good' : st.batPct >= 20 ? 'warn' : 'crit';
+  for (const b of $('foods').children) {
+    const v = foodVal(b.dataset.id), [fh, fs] = thermal(v, st.unit);
+    b.style.setProperty('--th', fh); b.style.setProperty('--ts', fs + '%');
+    b.querySelector('em').textContent = fmtT(v); press(b, S.food === b.dataset.id && tgt === v);
+  }
+  $('subBatt').textContent = (st.volts > 0 ? '⁦' + st.volts.toFixed(1) + 'V⁩, ' : '') + 'הגנה ' + ['נמוכה', 'בינונית', 'גבוהה'][st.batSaver];
+  $('subChart').textContent = 'עכשיו ' + fmtI(st.current) + ', יעד ' + fmtI(tgt);
+  $('armTxt').textContent = !S.cfg.tOn ? '' : S.armed ? 'פעילה: המקרר הגיע ליעד.' : 'תופעל אחרי שהמקרר יגיע ליעד, כדי לא לצפצף בזמן הקירור הראשוני.';
+  drawCharts();
+}
+const foodVal = id => { const f = FOODS.find(x => x.id === id), st = S.st; const v = st && st.unit ? Math.round(f.c * 9 / 5 + 32) : f.c; return st ? clamp(v, st.tMin, st.tMax) : v; };
+
+/* ---------- charts ---------- */
+function drawSeries(cv, pts, o) {
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3); cv.width = w * dpr; cv.height = h * dpr;
+  const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+  const ink = css('--muted'), line = css('--line'), acc = o.color;
+  x.font = '11px ' + css('--f'); x.textBaseline = 'middle';
+  const L = o.axis ? 34 : 2, R = 8, T = 8, B = o.axis ? 20 : 4, t1 = Date.now(), t0 = t1 - o.mins * 60000;
+  pts = pts.filter(p => p.t >= t0);
+  if (pts.length < 2) { x.fillStyle = ink; x.textAlign = 'center'; x.direction = 'rtl'; x.fillText('הגרף יתמלא תוך כדקה', w / 2, h / 2); return; }
+  let lo = Infinity, hi = -Infinity;
+  for (const p of pts) for (const k of o.keys) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); }
+  const step = o.step || [1, 2, 5, 10, 20].find(s => (hi - lo) / s <= 5) || 20;
+  lo = Math.floor((lo - step * .2) / step) * step; hi = Math.ceil((hi + step * .2) / step) * step; if (hi === lo) hi = lo + step;
+  const X = t => L + (t - t0) / (t1 - t0) * (w - L - R), Y = v => T + (hi - v) / (hi - lo) * (h - T - B);
+  if (o.axis) {
+    x.strokeStyle = line; x.lineWidth = 1; x.fillStyle = ink; x.textAlign = 'right'; x.direction = 'ltr';
+    for (let v = lo; v <= hi + 1e-9; v += step) { x.beginPath(); x.moveTo(L, Y(v)); x.lineTo(w - R, Y(v)); x.stroke(); x.fillText(fmtT(Math.round(v)), L - 6, Y(v)); }
+    x.textAlign = 'center';
+    for (let i = 0; i <= 3; i++) { const t = t0 + (t1 - t0) * i / 3, d = new Date(t); x.fillText(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), clamp(X(t), L + 14, w - R - 14), h - 8); }
+    x.strokeStyle = ink; x.setLineDash([5, 5]); x.lineWidth = 1.5; x.beginPath();
+    pts.forEach((p, i) => { if (!i) x.moveTo(X(p.t), Y(p.g)); else { x.lineTo(X(p.t), Y(pts[i - 1].g)); x.lineTo(X(p.t), Y(p.g)); } });
+    x.stroke(); x.setLineDash([]);
+  }
+  const k = o.keys[0];
+  x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(X(p.t), Y(p[k])) : x.moveTo(X(p.t), Y(p[k])));
+  x.strokeStyle = acc; x.lineWidth = 2.5; x.lineJoin = 'round'; x.stroke();
+  x.lineTo(X(pts[pts.length - 1].t), h - B); x.lineTo(X(pts[0].t), h - B); x.closePath(); x.globalAlpha = .13; x.fillStyle = acc; x.fill(); x.globalAlpha = 1;
+  const e = pts[pts.length - 1]; x.beginPath(); x.arc(X(e.t), Y(e[k]), 4.5, 0, 7); x.fillStyle = acc; x.fill(); x.lineWidth = 2; x.strokeStyle = css('--bg'); x.stroke();
+}
+function drawCharts() {
+  for (const b of $('segRange').children) press(b, +b.dataset.v === S.range);
+  const st = S.st, tc = st ? thermalCss(S.pend !== null ? S.pend : st.target, st.unit) : css('--muted');
+  drawSeries($('chart'), S.hist, { mins: S.range, keys: ['c', 'g'], axis: true, color: tc });
+  drawSeries($('spark'), S.hist, { mins: S.range, keys: ['v'], step: 0.5, color: css('--good') });
+}
+
+/* ---------- wiring ---------- */
+function fillCfg() { const c = S.cfg; $('aT').checked = c.tOn; $('aTd').value = c.tDelta; $('aTm').value = c.tMin; $('aV').checked = c.vOn; $('aVv').value = c.vMin === null ? '' : c.vMin; $('aL').checked = c.lOn; }
+function readCfg() {
+  const c = S.cfg, num = (id, lo, hi, d) => { const v = parseFloat($(id).value); return isFinite(v) ? clamp(v, lo, hi) : d; };
+  c.tOn = $('aT').checked; c.tDelta = num('aTd', 2, 20, 6); c.tMin = num('aTm', 1, 120, 15); c.vOn = $('aV').checked; c.vMin = $('aVv').value === '' ? c.vMin : num('aVv', 9, 27, 11.8); c.lOn = $('aL').checked;
+  LS.set('fridge-cfg-v1', c); if (!c.tOn) clearAlert('temp'); if (!c.vOn) clearAlert('volt'); render();
+}
+for (const f of FOODS) {
+  const b = document.createElement('button'); b.className = 'food'; b.type = 'button'; b.dataset.id = f.id; b.setAttribute('aria-pressed', 'false');
+  const l = document.createElement('span'), e = document.createElement('em'); l.textContent = f.n; e.className = 'n'; e.textContent = fmtT(f.c);
+  b.append(l, e); b.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true">' + f.i + '</svg>');
+  b.onclick = () => setTarget(foodVal(f.id), f.id); $('foods').append(b);
+}
+$('btnConn').onclick = () => S.demo ? connect(false) : end();
+$('btnGate').onclick = () => connect(false);
+$('btnTry').onclick = demo;
+$('btnAll').onclick = () => connect(true);
+$('btnDemo').onclick = demo;
+$('btnCopy').onclick = () => { try { navigator.clipboard.writeText(S.log.join('\n')).then(() => toast('היומן הועתק'), () => toast('ההעתקה נחסמה. סמן את הטקסט ידנית.')); } catch (e) { toast('ההעתקה נחסמה. סמן את הטקסט ידנית.'); } };
+for (const d of document.querySelectorAll('.rowd')) d.addEventListener('toggle', () => { drawCharts(); if ($('diag').open && S.log.length) $('log').textContent = S.log.join('\n'); });
+const cur = () => S.pend !== null ? S.pend : S.st.target;
+function stepper(el, dir) {
+  let t = null, i = null, ran = false;
+  const stop = () => { clearTimeout(t); clearInterval(i); t = i = null; };
+  el.addEventListener('pointerdown', e => { if (e.button) return; ran = false; t = setTimeout(() => { ran = true; i = setInterval(() => S.st && setTarget(cur() + dir), 130); }, 450); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
+  el.addEventListener('click', () => { if (ran) { ran = false; return; } if (S.st) setTarget(cur() + dir); });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+stepper($('tUp'), 1); stepper($('tDown'), -1);
+$('tRange').oninput = e => setTarget(+e.target.value);
+$('qPower').onclick = () => {
+  if (!S.st) return;
+  if (!S.st.on) { patch({ on: true }); return; }
+  if (S.offArm && Date.now() - S.offArm < 3000) { S.offArm = 0; patch({ on: false }); return; } // turning a fridge off by accident spoils food: ask twice
+  S.offArm = Date.now(); render(); setTimeout(() => { if (S.offArm && Date.now() - S.offArm >= 3000) { S.offArm = 0; render(); } }, 3100);
+};
+$('qEco').onclick = () => S.st && patch({ mode: S.st.mode ? 0 : 1 });
+$('qLock').onclick = () => S.st && patch({ locked: !S.st.locked });
+$('segBat').onclick = e => { const b = e.target.closest('button'); if (b && S.st) patch({ batSaver: +b.dataset.v }); };
+$('segRange').onclick = e => { const b = e.target.closest('button'); if (b) { S.range = +b.dataset.v; LS.set('fridge-range-v1', S.range); drawCharts(); } };
+for (const id of ['aT', 'aTd', 'aTm', 'aV', 'aVv', 'aL']) $(id).onchange = readCfg;
+if ('wakeLock' in navigator) {
+  $('qWake').hidden = false;
+  const req = async () => { try { S.wake = await navigator.wakeLock.request('screen'); S.wake.addEventListener('release', () => { S.wake = null; render(); }); render(); } catch (e) { S.wantWake = false; toast('הדפדפן לא אישר להשאיר את המסך דולק.'); } };
+  $('qWake').onclick = () => { if (S.wake) { S.wantWake = false; S.wake.release(); } else { S.wantWake = true; req(); } };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.wantWake && !S.wake) req(); });
+}
+try { localStorage.removeItem('fridge-carphoto-v1'); } catch (err) {} // feature removed: clear any stored photo
+addEventListener('pagehide', () => { if (!S.demo && S.link) LS.set('fridge-hist-v1', S.hist); });
+addEventListener('resize', drawCharts);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', drawCharts);
+fillCfg(); render();
+if (!navigator.bluetooth) noBt();
+})();
+</script>
+</body>
+</html>
