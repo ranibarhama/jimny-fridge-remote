@@ -182,6 +182,14 @@ canvas{display:block;width:100%}
 .num{width:60px;text-align:center;border:1px solid var(--line);background:var(--bg);font-size:16px;border-radius:10px;padding:8px 4px;min-height:44px;direction:ltr}
 .inl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:14.5px}
 pre{direction:ltr;text-align:left;background:var(--bg);border-radius:10px;padding:10px;font-size:11.5px;line-height:1.5;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0}
+.tour{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));inset-inline:12px;max-width:436px;margin:0 auto;z-index:6;background:var(--ink);color:var(--bg);border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 28px rgba(0,0,0,.35)}
+.tour>div{flex:1;min-width:0;font-size:15px;line-height:1.35}
+.tour b{display:block;font-weight:500;font-size:12.5px;opacity:.65}
+.tour .btn{background:var(--bg);color:var(--ink);min-height:40px;padding:8px 14px}
+.app.touring{padding-top:104px}
+.spot{outline:2.5px solid var(--ink);outline-offset:7px;border-radius:20px;transition:outline-color .2s}
+.tapd,.q.tapd i{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)!important}
+.q.tapd{box-shadow:none!important}
 #toast{position:fixed;inset-inline:16px;bottom:18px;margin:0 auto;max-width:424px;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;font-size:14.5px;display:none;z-index:5}
 #toast.show{display:block}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -197,6 +205,11 @@ pre{direction:ltr;text-align:left;background:var(--bg);border-radius:10px;paddin
       <p class="status"><span class="dot"></span><span id="connText">המקרר לא מחובר</span><span id="demoTag" class="tag" hidden>הדגמה</span></p>
     </div>
   </header>
+
+  <div class="tour" id="tour" role="status" aria-live="polite" hidden>
+    <div><b class="n" id="tourN"></b><span id="tourT"></span></div>
+    <button class="btn" id="tourStop" type="button">עצור</button>
+  </div>
 
   <div id="alerts" aria-live="assertive"></div>
 
@@ -369,6 +382,7 @@ pre{direction:ltr;text-align:left;background:var(--bg);border-radius:10px;paddin
     <button id="btnConn" class="btn" type="button" hidden>התנתק</button>
   <p id="noBt" class="notice" hidden>הדפדפן הזה חוסם Bluetooth, לכן מוצג מקרר מדומה. מקרר אמיתי מתחברים מאייפון דרך הדפדפן Bluefy, בכתובת HTTPS.</p>
     <p class="notice" id="ver"></p>
+    <button class="linkbtn" id="btnTour" type="button">הדגמה: כל הפונקציות בפעולה</button>
   </div>
 </main>
 <div id="toast" role="status"></div>
@@ -436,17 +450,17 @@ const Proto = (() => {
   // Simulated fridge speaking the same bytes, for demo mode and tests.
   class SimFridge {
     constructor(emit) {
-      this.emit = emit; this.p = new Parser(); this.t = 9.2; this.at = Date.now();
+      this.emit = emit; this.p = new Parser(); this.t = 9.2; this.at = Date.now(); this.speed = 1; this.vBias = 0;
       this.st = { locked: false, on: true, mode: 0, batSaver: 2, target: 4, tMax: 20, tMin: -20, hyst: 2, delay: 0, unit: 0, tc: [0, 0, 0, 0] };
     }
     step(now) {
-      const dt = Math.max(0, (now - this.at) / 1000); this.at = now;
+      const dt = Math.max(0, (now - this.at) / 1000) * this.speed; this.at = now;
       const goal = this.st.on ? this.st.target - 0.4 : 27, tau = this.st.on ? (this.st.mode ? 40 : 22) : 120;
       this.t += (goal - this.t) * (1 - Math.exp(-dt / tau));
     }
     status(cmd) {
       const s = this.st, cooling = s.on && this.t > s.target + 0.5;
-      const v = 12.8 - (cooling ? 0.3 : 0) + Math.sin(this.at / 9000) * 0.1;
+      const v = 12.8 - (cooling ? 0.3 : 0) + Math.sin(this.at / 9000) * 0.1 + this.vBias;
       const vi = Math.floor(v), vd = Math.round((v - vi) * 10) % 10;
       return frame(cmd, [...setPayload(s), Math.round(this.t), Math.max(0, Math.min(100, Math.round((v - 11.6) * 80))), vi, vd]);
     }
@@ -888,6 +902,68 @@ function drawCharts() {
   drawSeries($('spark'), S.hist, { mins: S.range, keys: ['v'], step: 0.5, color: css('--good') });
 }
 
+/* ---------- guided demo: plays every function against the simulated fridge ---------- */
+const T = { run: 0, arm: 0 };
+async function tour() {
+  if (T.run) return;
+  const id = T.run = Date.now(), box = $('tour'), rows = [...document.querySelectorAll('.rowd')];
+  const alive = () => T.run === id && S.demo;
+  const wait = async ms => { const end = Date.now() + ms; while (Date.now() < end) { if (!alive()) throw 'stop'; await sleep(Math.min(100, Math.max(0, end - Date.now()))); } if (!alive()) throw 'stop'; };
+  const until = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end && !fn()) await wait(100); return fn(); };
+  const unspot = () => { for (const e of document.querySelectorAll('.spot,.tapd')) e.classList.remove('spot', 'tapd'); };
+  const show = el => { unspot(); el.classList.add('spot'); el.scrollIntoView({ block: 'center', behavior: noMotion() ? 'auto' : 'smooth' }); };
+  const tap = async el => { el.classList.add('tapd'); await wait(280); el.click(); await wait(320); el.classList.remove('tapd'); };
+  const row = i => rows.forEach((d, j) => { d.open = j === i; });
+  const q = sel => document.querySelector(sel);
+  const steps = [
+    ['מתחברים למקרר מדומה. במקרר אמיתי בוחרים אותו כאן מרשימת ה-Bluetooth.', async () => { show(q('.scene')); await until(() => !!S.st, 4000); await wait(2600); }],
+    ['החוגה: היעד במרכז. המחט החיצונית מראה את הטמפרטורה בפועל, והנקודות את המרחק שנותר לקרר.', async () => { show($('gauge')); await wait(4500); }],
+    ['מורידים את היעד מעלה אחרי מעלה ב־−. החזקה של הכפתור מריצה ברצף.', async () => { for (let i = 0; i < 4; i++) await tap($('tDown')); await wait(1300); }],
+    ['לחיצה על סוג מזון קובעת יעד לפי מדריך המקרר. בשר קפוא: \u2066−18°\u2069.', async () => { show($('foods')); await wait(900); await tap(q('.food[data-id="meat"]')); await wait(1400); show($('gauge')); await wait(3600); }],
+    ['הצבע של המסך הוא הטמפרטורה. יין: 10°, והכחול נעלם.', async () => { show($('foods')); await wait(800); await tap(q('.food[data-id="wine"]')); await wait(1200); show($('gauge')); await wait(3000); }],
+    ['משקאות: 5°.', async () => { show($('foods')); await wait(700); await tap(q('.food[data-id="drinks"]')); await wait(1800); }],
+    ['מצב ECO חוסך במצבר. מצב MAX מקרר מהר יותר.', async () => { show(q('.quick')); await wait(900); await tap($('qEco')); await wait(2300); await tap($('qEco')); await wait(900); }],
+    ['נעילת המקשים שעל המקרר עצמו, נגד נגיעה בטעות בתא המטען.', async () => { await tap($('qLock')); await wait(2200); await tap($('qLock')); await wait(800); }],
+    ['כיבוי דורש שתי לחיצות, כדי שהאוכל לא יתקלקל בגלל נגיעה אקראית.', async () => { await tap($('qPower')); await wait(1500); await tap($('qPower')); await wait(700); show($('gauge')); await wait(3200); }],
+    ['ומדליקים בחזרה בלחיצה אחת. הירוק חוזר.', async () => { show(q('.quick')); await wait(700); await tap($('qPower')); await wait(2200); }],
+    ['מצבר הרכב: מתח, אחוזים, והגנה שמנתקת את המדחס לפני שהמצבר מתרוקן.', async () => { row(0); await wait(250); show(rows[0]); await wait(2400); await tap(q('#segBat [data-v="1"]')); await wait(1500); await tap(q('#segBat [data-v="2"]')); await wait(900); }],
+    ['גרף הטמפרטורה מול היעד, בשלושה טווחי זמן.', async () => { row(1); await wait(250); show(rows[1]); await wait(2400); await tap(q('#segRange [data-v="15"]')); await wait(2200); await tap(q('#segRange [data-v="60"]')); await wait(900); }],
+    ['התראות: עכשיו מדמים מצבר חלש. תוך כמה שניות תופיע התראה עם צליל.', async () => {
+      row(2); await wait(250); show(rows[2]); await wait(1800);
+      if (!S.cfg.vOn) { $('tourT').textContent = 'התראת המתח כבויה אצלך בהגדרות, לכן מדלגים על ההדמיה שלה.'; await wait(3000); return; }
+      S.link.sim.vBias = -1.9; await until(() => !!active.volt, 11000);
+      show($('alerts')); await wait(4200); S.link.sim.vBias = 0; S.lowN = 0; clearAlert('volt');
+    }],
+    ['אבחון חיבור: כל מה שנשלח למקרר וכל מה שחזר ממנו.', async () => { row(3); await wait(250); show(rows[3]); await wait(3200); }]
+  ];
+  try {
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.resume) ac.resume(); } catch (e) {}
+    demo(); S.link.sim.speed = 5; box.hidden = false; $('app').classList.add('touring'); $('tourStop').textContent = 'עצור';
+    for (let i = 0; i < steps.length; i++) {
+      $('tourN').textContent = (i + 1) + ' / ' + steps.length; $('tourT').textContent = steps[i][0];
+      await steps[i][1]();
+    }
+    unspot(); row(-1); scrollTo({ top: 0, behavior: noMotion() ? 'auto' : 'smooth' });
+    $('tourN').textContent = 'סוף ההדגמה'; $('tourT').textContent = 'המקרר המדומה נשאר פעיל, ואפשר להמשיך לשחק איתו.'; $('tourStop').textContent = 'סגור';
+    await wait(9000);
+  } catch (e) { if (e !== 'stop') log('ERR', 'tour | ' + ((e && e.message) || e)); }
+  finally {
+    if (T.run === id) T.run = 0;
+    unspot(); box.hidden = true; $('app').classList.remove('touring');
+    if (S.demo && S.link && S.link.sim) { S.link.sim.speed = 1; S.link.sim.vBias = 0; S.lowN = 0; clearAlert('volt'); }
+  }
+}
+$('tourStop').onclick = () => { T.run = 0; };
+$('btnTour').onclick = () => {
+  if (T.run) return;
+  const b = $('btnTour'), label = 'הדגמה: כל הפונקציות בפעולה';
+  if (S.link && !S.demo && !(T.arm && Date.now() - T.arm < 4000)) { // never run the demo over a real fridge without asking
+    T.arm = Date.now(); b.textContent = 'ההדגמה תנתק את המקרר האמיתי. לחץ שוב כדי להתחיל.';
+    setTimeout(() => { if (Date.now() - T.arm >= 4000) { T.arm = 0; b.textContent = label; } }, 4100); return;
+  }
+  T.arm = 0; b.textContent = label; tour();
+};
+
 /* ---------- wiring ---------- */
 function fillCfg() { const c = S.cfg; $('aT').checked = c.tOn; $('aTd').value = c.tDelta; $('aTm').value = c.tMin; $('aV').checked = c.vOn; $('aVv').value = c.vMin === null ? '' : c.vMin; $('aL').checked = c.lOn; }
 function readCfg() {
@@ -941,7 +1017,7 @@ try { localStorage.removeItem('fridge-carphoto-v1'); } catch (err) {} // feature
 addEventListener('pagehide', () => { if (!S.demo && S.link) LS.set('fridge-hist-v1', S.hist); });
 addEventListener('resize', drawCharts);
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', drawCharts);
-$('ver').textContent = 'גרסה 1.3';
+$('ver').textContent = 'גרסה 1.4';
 fillCfg(); render();
 if (!navigator.bluetooth) noBt(); else autoReconnect();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.conn === 'idle' && !S.link && navigator.bluetooth) autoReconnect(); });
